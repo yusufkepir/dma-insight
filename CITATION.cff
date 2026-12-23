@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+title: "DMA-Insight: Open-Source Browser Dynamic Mechanical Analysis & Student Interpreter"
+message: "If you use DMA-Insight in teaching, lab reports, or research, please cite it as below."
+type: software
+authors:
+  - family-names: "Kepir"
+    given-names: "Yusuf"
+version: 1.0.0
+date-released: 2026-12-23
+license: MIT
+keywords:
+  - dynamic-mechanical-analysis
+  - dma
+  - polymer-composites
+  - glass-transition
+  - storage-modulus
+  - tan-delta
+  - scientific-visualization
+  - materials-science
+abstract: >-
+  A zero-dependency, client-side browser application for parsing, plotting,
+  extracting standard ASTM/ISO metrics (E'g, E'r, Tg onset, Tg E'', Tg tan delta,
+  FWHM, C-factor, and adhesion parameter A), and providing automated plain-language
+  interpretation of Dynamic Mechanical Analysis (DMA) datasets.

@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DMA-Insight — Open-Source Dynamic Mechanical Analysis &amp; Student Interpreter</title>
+  <style>
+    :root {
+      --bg: #080d1a;
+      --panel: #10182b;
+      --panel-2: #0b1222;
+      --border: #233256;
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --good: #34d399;
+      --warn: #facc15;
+      --bad: #f87171;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top, #111c38 0%, var(--bg) 68%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px;
+    }
+
+    .container { max-width: 1360px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+
+    /* HEADER */
+    header {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 13px 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo-badge {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      display: grid; place-items: center; font-weight: 900; font-size: 0.9rem; color: #fff;
+    }
+    .brand h1 { font-size: 1.12rem; font-weight: 800; letter-spacing: -0.01em; }
+    .brand p { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+
+    .hdr-actions { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+
+    button {
+      background: #182342; color: var(--text); border: 1px solid #324578;
+      border-radius: 9px; padding: 7px 12px; font-size: 0.79rem; font-weight: 700;
+      cursor: pointer; transition: all 0.16s ease;
+    }
+    button:hover { background: #243462; border-color: #60a5fa; }
+    button.active { background: #4f46e5; border-color: #818cf8; color: #fff; }
+    button.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    button.primary:hover { background: #0369a1; }
+    button.lang-btn { background: #0f2942; border-color: #38bdf8; color: #7dd3fc; }
+
+    /* MAIN 2-COLUMN WORKSPACE */
+    .workspace { display: grid; grid-template-columns: 330px 1fr; gap: 14px; align-items: start; }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px 16px;
+    }
+    .card h2 {
+      font-size: 0.8rem; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 0.05em; color: #93c5fd; margin-bottom: 10px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+
+    .sidebar { display: flex; flex-direction: column; gap: 12px; }
+
+    /* DROPZONE */
+    .dropzone {
+      border: 2px dashed #334a82; border-radius: 12px; padding: 16px 12px;
+      text-align: center; background: var(--panel-2); cursor: pointer;
+      transition: border-color 0.18s ease, background 0.18s ease;
+    }
+    .dropzone:hover, .dropzone.dragover { border-color: #38bdf8; background: rgba(56,189,248,0.08); }
+    .dropzone strong { display: block; font-size: 0.84rem; color: #e0f2fe; margin-bottom: 4px; }
+    .dropzone span { font-size: 0.74rem; color: var(--muted); display: block; }
+    #fileInput { display: none; }
+
+    .demo-row { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 9px; }
+
+    /* LOADED SAMPLES LIST */
+    .sample-list { display: flex; flex-direction: column; gap: 6px; }
+    .sample-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      background: var(--panel-2); border: 1px solid #223154; border-radius: 9px;
+      padding: 7px 10px; font-size: 0.77rem;
+    }
+    .sample-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .swatch { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .sample-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+    .sample-actions { display: flex; gap: 4px; align-items: center; }
+    .mini-btn { padding: 3px 6px; font-size: 0.68rem; border-radius: 6px; }
+    .ref-tag { font-size: 0.65rem; background: rgba(56,189,248,0.2); color: #7dd3fc; padding: 2px 6px; border-radius: 99px; font-weight: 800; }
+
+    /* PLOT CONTROLS */
+    .control-row { margin-bottom: 9px; }
+    .control-row:last-child { margin-bottom: 0; }
+    .control-row label { display: flex; justify-content: space-between; font-size: 0.76rem; color: #cbd5e1; margin-bottom: 4px; }
+    .control-row input[type="range"] { width: 100%; accent-color: #38bdf8; }
+    .check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+    .check-pill {
+      display: flex; align-items: center; gap: 6px; font-size: 0.75rem;
+      background: var(--panel-2); border: 1px solid #233359; border-radius: 8px;
+      padding: 6px 8px; cursor: pointer;
+    }
+    .check-pill input { accent-color: #38bdf8; }
+
+    /* MAIN CONTENT AREA */
+    .main-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+    .plot-card { position: relative; }
+    .plot-toolbar {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+      margin-bottom: 10px;
+    }
+    .canvas-wrap {
+      position: relative; width: 100%; border-radius: 11px; overflow: hidden;
+      border: 1px solid #223257; background: #060b16;
+    }
+    canvas#dmaCanvas { width: 100%; height: 430px; display: block; cursor: crosshair; }
+
+    .hover-readout {
+      margin-top: 8px; padding: 7px 11px; border-radius: 8px;
+      background: var(--panel-2); border: 1px solid #1e2d50;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.76rem; color: #cbd5e1; display: flex; flex-wrap: wrap; gap: 14px;
+    }
+
+    /* METRICS TABLE */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+    th, td { padding: 8px 9px; text-align: left; border-bottom: 1px solid #1d2a49; white-space: nowrap; }
+    th { color: #93c5fd; font-size: 0.73rem; font-weight: 800; background: #0c1324; }
+    td { color: #e2e8f0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    td:first-child { font-family: inherit; font-weight: 700; }
+
+    /* STUDENT INTERPRETATION ASSISTANT */
+    .insights-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .insight-box {
+      background: var(--panel-2); border: 1px solid #223257; border-left: 3px solid var(--accent);
+      border-radius: 10px; padding: 10px 12px;
+    }
+    .insight-box.good { border-left-color: var(--good); }
+    .insight-box.warn { border-left-color: var(--warn); }
+    .insight-box h4 { font-size: 0.81rem; color: #fff; margin-bottom: 4px; }
+    .insight-box p { font-size: 0.77rem; line-height: 1.5; color: #cbd5e1; }
+
+    .draft-box {
+      margin-top: 10px; background: #070c18; border: 1px dashed #38bdf8;
+      border-radius: 10px; padding: 11px 13px;
+    }
+    .draft-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .draft-head strong { font-size: 0.79rem; color: #7dd3fc; }
+    .draft-text { font-size: 0.8rem; line-height: 1.58; color: #e2e8f0; }
+
+    /* COLUMN MAPPER (shown if user clicks Manual Map or unknown CSV) */
+    .mapper-box { display: none; margin-top: 10px; padding: 10px; background: #0a1020; border: 1px solid #334a82; border-radius: 10px; }
+    .mapper-box.visible { display: block; }
+    .mapper-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+    .mapper-grid label { font-size: 0.71rem; color: var(--muted); display: block; margin-bottom: 2px; }
+    .mapper-grid select {
+      width: 100%; background: #14203b; color: #fff; border: 1px solid #324578;
+      border-radius: 6px; padding: 4px 6px; font-size: 0.74rem;
+    }
+
+    @media (max-width: 980px) {
+      .workspace { grid-template-columns: 1fr; }
+      .insights-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- TOP HEADER -->
+    <header>
+      <div class="brand">
+        <div class="logo-badge">DMA</div>
+        <div>
+          <h1 id="uiTitle">DMA-Insight — Dynamic Mechanical Analysis &amp; Student Interpreter</h1>
+          <p id="uiSub">100% Client-Side Browser Tool • Upload CSV/TXT (TA, Netzsch, Mettler) → Auto Tg, E', E'', tan δ, C-Factor &amp; Interpretation</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="themeBtn">☀️ Paper White PNG: OFF</button>
+        <button id="exportPngBtn" class="primary">📷 Export PNG</button>
+        <button id="exportCsvBtn">📊 Export Summary CSV</button>
+        <button id="langBtn" class="lang-btn">TR / EN</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- LEFT SIDEBAR -->
+      <div class="sidebar">
+        <!-- UPLOAD CARD -->
+        <div class="card">
+          <h2 id="uiUploadHdr">1. Load DMA Data (.csv / .txt)</h2>
+          <div class="dropzone" id="dropzone">
+            <strong id="uiDropMain">Drop DMA CSV / TXT files here</strong>
+            <span id="uiDropSub">or click to browse • Supports , ; tab &amp; European decimals (12,34)</span>
+            <input type="file" id="fileInput" accept=".csv,.txt,.tsv,.dat" multiple />
+          </div>
+
+          <div class="demo-row">
+            <button id="loadDemoBtn" class="primary">🧪 Load 3-Sample Polymer Composite Demo</button>
+            <button id="clearAllBtn">🗑️ Clear All Curves</button>
+          </div>
+
+          <!-- Optional Manual Column Mapper -->
+          <div class="mapper-box" id="mapperBox">
+            <div style="font-size:0.74rem;font-weight:700;color:#fde68a;margin-bottom:6px;" id="uiMapTitle">Manual Column Mapping</div>
+            <div class="mapper-grid">
+              <div><label>Temperature (°C)</label><select id="mapT"></select></div>
+              <div><label>Storage E' (MPa)</label><select id="mapEp"></select></div>
+              <div><label>Loss E'' (MPa)</label><select id="mapEpp"></select></div>
+              <div><label>tan δ</label><select id="mapTd"></select></div>
+            </div>
+            <button id="applyMapBtn" class="primary" style="width:100%;">Apply Columns</button>
+          </div>
+        </div>
+
+        <!-- LOADED SAMPLES CARD -->
+        <div class="card">
+          <h2><span id="uiSamplesHdr">2. Loaded Samples</span> <span id="sampleCount" style="color:#7dd3fc;">0</span></h2>
+          <div class="sample-list" id="sampleList"></div>
+          <div style="font-size:0.71rem;color:var(--muted);margin-top:8px;" id="uiRefHint">
+            Tip: Mark your Neat Matrix as <strong>REF</strong> to auto-calculate C-Factor &amp; Adhesion Parameter (A).
+          </div>
+        </div>
+
+        <!-- DISPLAY & ANALYSIS SETTINGS -->
+        <div class="card">
+          <h2 id="uiSettingsHdr">3. Plot &amp; Calculation Settings</h2>
+          <div class="check-grid">
+            <label class="check-pill"><input type="checkbox" id="chkEp" checked /> <span id="lblChkEp">E' (Storage)</span></label>
+            <label class="check-pill"><input type="checkbox" id="chkTd" checked /> <span id="lblChkTd">tan δ (Damping)</span></label>
+            <label class="check-pill"><input type="checkbox" id="chkEpp" /> <span id="lblChkEpp">E'' (Loss)</span></label>
+            <label class="check-pill"><input type="checkbox" id="chkLog" checked /> <span id="lblChkLog">Log Scale E'</span></label>
+            <label class="check-pill" style="grid-column:span 2;"><input type="checkbox" id="chkMarkers" checked /> <span id="lblChkMark">Show Auto Tg(tan δ) Markers</span></label>
+          </div>
+
+          <div class="control-row">
+            <label><span id="lblSmooth">Curve Smoothing</span><strong id="smoothVal">Off (0)</strong></label>
+            <input type="range" id="smoothSlider" min="0" max="5" step="1" value="0" />
+          </div>
+
+          <div class="control-row">
+            <label><span id="lblVf">Filler Volume Fraction (V_f for A-Factor)</span><strong id="vfVal">0.20</strong></label>
+            <input type="range" id="vfSlider" min="0.05" max="0.50" step="0.01" value="0.20" />
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT MAIN WORKSPACE -->
+      <div class="main-col">
+        <!-- INTERACTIVE PLOT CARD -->
+        <div class="card plot-card">
+          <div class="plot-toolbar">
+            <h2 style="margin:0;" id="uiPlotHdr">Dynamic Mechanical Spectrum — E', E'' &amp; tan δ vs. Temperature</h2>
+            <span style="font-size:0.74rem;color:var(--muted);" id="uiPlotTip">Hover over curve for exact readings</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="dmaCanvas"></canvas>
+          </div>
+          <div class="hover-readout" id="hoverReadout">
+            Move cursor over the plot to inspect Temperature (°C), Storage Modulus E' (MPa), Loss Modulus E'' (MPa), and tan δ.
+          </div>
+        </div>
+
+        <!-- AUTOMATIC SCIENTIFIC PARAMETERS TABLE -->
+        <div class="card">
+          <h2 id="uiTableHdr">Extracted DMA Parameters (ASTM D7028 / ISO 6721 Conventions)</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th id="thSample">Sample</th>
+                  <th>E'g (MPa)</th>
+                  <th>E'r (MPa)</th>
+                  <th>Tg (E' onset)</th>
+                  <th>Tg (E'' max)</th>
+                  <th>Tg (tan δ max)</th>
+                  <th>tan δ max</th>
+                  <th>FWHM (°C)</th>
+                  <th>C-Factor</th>
+                  <th>Adhesion A</th>
+                </tr>
+              </thead>
+              <tbody id="metricsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- FIRST-TIME STUDENT INTERPRETATION ASSISTANT -->
+        <div class="card">
+          <h2>
+            <span id="uiInterpHdr">🎓 First-Time Student Interpretation &amp; Lab Report Assistant</span>
+            <span style="font-size:0.68rem;color:#34d399;" id="uiInterpBadge">AUTO-ANALYZED</span>
+          </h2>
+          <div class="insights-grid" id="insightsGrid"></div>
+
+          <div class="draft-box">
+            <div class="draft-head">
+              <strong id="uiDraftTitle">📝 Ready-to-Use Lab Report / Paper Summary Paragraph</strong>
+              <button id="copyDraftBtn" class="mini-btn primary">📋 Copy Text</button>
+            </div>
+            <div class="draft-text" id="draftText"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. BILINGUAL DICTIONARY (DEFAULT: ENGLISH, INSTANT TR/EN)
+    // =========================================================================
+    let lang = 'en';
+    const COLORS = ['#38bdf8', '#f472b6', '#34d399', '#facc15', '#c084fc', '#fb923c'];
+
+    const I18N = {
+      en: {
+        title: 'DMA-Insight — Dynamic Mechanical Analysis & Student Interpreter',
+        sub: '100% Client-Side Browser Tool • Upload CSV/TXT (TA, Netzsch, Mettler) → Auto Tg, E\', E\'\', tan δ, C-Factor & Interpretation',
+        paperOn: '☀️ Paper White PNG: ON', paperOff: '☀️ Paper White PNG: OFF',
+        expPng: '📷 Export PNG', expCsv: '📊 Export Summary CSV', langBtn: 'TR / EN',
+        uploadHdr: '1. Load DMA Data (.csv / .txt)',
+        dropMain: 'Drop DMA CSV / TXT files here',
+        dropSub: 'or click to browse • Supports , ; tab & European decimals (12,34)',
+        loadDemo: '🧪 Load 3-Sample Polymer Composite Demo', clearAll: '🗑️ Clear All Curves',
+        samplesHdr: '2. Loaded Samples',
+        refHint: 'Tip: Mark your Neat Matrix as <strong>REF</strong> to auto-calculate C-Factor & Adhesion Parameter (A).',
+        settingsHdr: '3. Plot & Calculation Settings',
+        chkEp: 'E\' (Storage)', chkTd: 'tan δ (Damping)', chkEpp: 'E\'\' (Loss)', chkLog: 'Log Scale E\'', chkMark: 'Show Auto Tg(tan δ) Markers',
+        smooth: 'Curve Smoothing', vf: 'Filler Volume Fraction (V_f for A-Factor)',
+        plotHdr: 'Dynamic Mechanical Spectrum — E\', E\'\' & tan δ vs. Temperature',
+        plotTip: 'Hover over curve for exact readings',
+        tableHdr: 'Extracted DMA Parameters (ASTM D7028 / ISO 6721 Conventions)',
+        thSample: 'Sample',
+        interpHdr: '🎓 First-Time Student Interpretation & Lab Report Assistant',
+        draftTitle: '📝 Ready-to-Use Lab Report / Paper Summary Paragraph',
+        copyBtn: '📋 Copy Text', copied: '✓ Copied!',
+        hoverInit: 'Move cursor over the plot to inspect Temperature (°C), Storage Modulus E\' (MPa), Loss Modulus E\'\' (MPa), and tan δ.',
+        noData: 'Upload a DMA file or click "Load 3-Sample Polymer Composite Demo" to begin.'
+      },
+      tr: {
+        title: 'DMA-Insight — Dinamik Mekanik Analiz & Öğrenci Yorum Rehberi',
+        sub: '%100 Tarayıcı İçi • CSV/TXT Yükle (TA, Netzsch, Mettler) → Otomatik Tg, E\', E\'\', tan δ, C-Faktörü ve Yorumlama',
+        paperOn: '☀️ Beyaz Makale PNG: AÇIK', paperOff: '☀️ Beyaz Makale PNG: KAPALI',
+        expPng: '📷 PNG Kaydet', expCsv: '📊 Özet CSV İndir', langBtn: 'EN / TR',
+        uploadHdr: '1. DMA Verisi Yükle (.csv / .txt)',
+        dropMain: 'DMA CSV / TXT dosyalarını buraya sürükleyin',
+        dropSub: 'veya tıklayıp seçin • Virgül, noktalı virgül, sekme ve Türkçe ondalık (12,34) destekler',
+        loadDemo: '🧪 3 Numunelik Polimer Kompozit Demosunu Yükle', clearAll: '🗑️ Tüm Eğrileri Temizle',
+        samplesHdr: '2. Yüklü Numuneler',
+        refHint: 'İpucu: Katkısız matrisi <strong>REF</strong> seçerek C-Faktörü ve Yapışma Parametresini (A) otomatik hesaplayın.',
+        settingsHdr: '3. Grafik & Hesaplama Ayarları',
+        chkEp: 'E\' (Depolama)', chkTd: 'tan δ (Sönümleme)', chkEpp: 'E\'\' (Kayıp)', chkLog: 'Log Eksen E\'', chkMark: 'Otomatik Tg(tan δ) İşaretçileri',
+        smooth: 'Eğri Yumuşatma', vf: 'Dolgu Hacim Oranı (A-Faktörü için V_f)',
+        plotHdr: 'Dinamik Mekanik Spektrum — Sıcaklığa Karşı E\', E\'\' ve tan δ',
+        plotTip: 'Tam değerleri görmek için grafik üzerinde gezinin',
+        tableHdr: 'Hesaplanan DMA Parametreleri (ASTM D7028 / ISO 6721)',
+        thSample: 'Numune',
+        interpHdr: '🎓 İlk Kez Yapanlar İçin Öğrenci Yorum & Rapor Asistanı',
+        draftTitle: '📝 Deney Raporu / Makale İçin Hazır Özet Paragrafı',
+        copyBtn: '📋 Metni Kopyala', copied: '✓ Kopyalandı!',
+        hoverInit: 'Sıcaklık (°C), Depolama Modülü E\' (MPa), Kayıp Modülü E\'\' (MPa) ve tan δ için grafikte gezinin.',
+        noData: 'Başlamak için bir DMA dosyası yükleyin veya "3 Numunelik Demo" butonuna tıklayın.'
+      }
+    };
+
+    // =========================================================================
+    // 2. STATE & REALISTIC BUILT-IN DEMO GENERATOR
+    // =========================================================================
+    let samples = []; // { id, name, color, rawPoints:[{T, Ep, Epp, td}], stats }
+    let refId = null;
+    let paperWhite = false;
+    let smoothWindow = 0;
+    let vf = 0.20;
+    let pendingRawParse = null; // for manual mapper
+
+    function generateDemoCurve(name, color, eg, er, tg, width, tdPeak, secTg, secH) {
+      const pts = [];
+      for (let i = 0; i <= 90; i++) {
+        const T = -40 + i * 2;
+        const s = 1 / (1 + Math.exp((T - (tg - 5)) / (width * 0.45)));
+        const logE = Math.log10(er) + (Math.log10(eg) - Math.log10(er)) * s - 0.0012 * (T + 40);
+        const Ep = Math.max(12, Math.pow(10, logE));
+        let td = 0.028 + 0.00025 * Math.max(0, T + 40) + tdPeak * Math.exp(-Math.pow((T - tg) / width, 2));
+        if (secTg !== null) td += secH * Math.exp(-Math.pow((T - secTg) / 14, 2));
+        const Epp = Ep * td;
+        pts.push({ T, Ep, Epp, td });
+      }
+      return { id: 'demo_' + Math.random().toString(36).slice(2, 8), name, color, rawPoints: pts };
+    }
+
+    function loadDemoDatasets() {
+      samples = [
+        generateDemoCurve('Neat PP/PA6 Blend', COLORS[0], 2150, 115, 56.0, 15.5, 0.245, 4.0, 0.068),
+        generateDemoCurve('Unmodified GF/CF Composite', COLORS[1], 4200, 290, 58.0, 16.5, 0.195, 4.0, 0.052),
+        generateDemoCurve('Compatibilized (Silane+PP-g-MA+POE-g-MA)', COLORS[2], 6150, 740, 64.5, 20.5, 0.142, -8.0, 0.074)
+      ];
+      refId = samples[0].id;
+      recomputeAndRender();
+    }
+
+    // =========================================================================
+    // 3. UNIVERSAL SMART CSV / TXT PARSER (TA, NETZSCH, METTLER, EURO DECIMALS)
+    // =========================================================================
+    function parseNumberToken(tok) {
+      if (tok == null) return NaN;
+      let s = String(tok).trim().replace(/^"|"$/g, '');
+      if (!s) return NaN;
+      // Handle European decimal comma when no dot is present (e.g., "1234,56")
+      if (s.includes(',') && !s.includes('.')) s = s.replace(',', '.');
+      return Number(s);
+    }
+
+    function parseDMAText(text, fileName) {
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+      // Detect delimiter from the dense numeric region
+      let delim = ',';
+      const sampleLines = lines.slice(Math.floor(lines.length * 0.3), Math.floor(lines.length * 0.3) + 10);
+      const countChar = ch => sampleLines.reduce((acc, l) => acc + (l.split(ch).length - 1), 0);
+      if (countChar('\t') > countChar(',') && countChar('\t') >= countChar(';')) delim = '\t';
+      else if (countChar(';') > countChar(',')) delim = ';';
+      else if (countChar(',') === 0) delim = /\s+/;
+
+      const splitLine = l => (delim instanceof RegExp ? l.split(delim) : l.split(delim)).map(x => x.trim());
+
+      // Find first row with >= 2 valid numeric tokens (data start)
+      let dataStart = -1;
+      for (let i = 0; i < lines.length; i++) {
+        const cols = splitLine(lines[i]);
+        const nums = cols.filter(c => !isNaN(parseNumberToken(c)));
+        if (cols.length >= 2 && nums.length >= 2) {
+          // Verify next row is also numeric so we skip metadata lines with 2 numbers
+          if (i + 1 < lines.length) {
+            const nextNums = splitLine(lines[i + 1]).filter(c => !isNaN(parseNumberToken(c)));
+            if (nextNums.length >= 2) { dataStart = i; break; }
+          }
+        }
+      }
+      if (dataStart === -1) return null;
+
+      // Check header row just above dataStart
+      const headerRow = dataStart > 0 ? splitLine(lines[dataStart - 1]) : [];
+      const colCount = splitLine(lines[dataStart]).length;
+      const headers = Array.from({ length: colCount }, (_, i) => headerRow[i] || `Col ${i + 1}`);
+
+      // Smart column auto-detection
+      let iT = -1, iEp = -1, iEpp = -1, iTd = -1;
+      headers.forEach((h, idx) => {
+        const low = h.toLowerCase();
+        if (iT === -1 && (low.includes('temp') || low.includes('°c') || low === 't')) iT = idx;
+        else if (iEp === -1 && (low.includes("e'") || low.includes('storage') || low.includes('g\''))) iEp = idx;
+        else if (iEpp === -1 && (low.includes("e''") || low.includes('loss') || low.includes('g\'\''))) iEpp = idx;
+        else if (iTd === -1 && (low.includes('tan') || low.includes('delta') || low.includes('damp'))) iTd = idx;
+      });
+      // Fallback positional mapping if headers missing
+      if (iT === -1) iT = 0;
+      if (iEp === -1 && colCount >= 2) iEp = 1;
+      if (iEpp === -1 && colCount >= 3 && iTd !== 2) iEpp = 2;
+      if (iTd === -1 && colCount >= 4) iTd = 3;
+
+      const rawRows = lines.slice(dataStart).map(splitLine);
+      return { fileName, headers, rawRows, mapping: { iT, iEp, iEpp, iTd } };
+    }
+
+    function buildPointsFromParsed(parsed) {
+      const { iT, iEp, iEpp, iTd } = parsed.mapping;
+      const pts = [];
+      for (const row of parsed.rawRows) {
+        const T = parseNumberToken(row[iT]);
+        const Ep = iEp >= 0 ? parseNumberToken(row[iEp]) : NaN;
+        let Epp = iEpp >= 0 ? parseNumberToken(row[iEpp]) : NaN;
+        let td = iTd >= 0 ? parseNumberToken(row[iTd]) : NaN;
+        if (isNaN(T) || isNaN(Ep) || Ep <= 0) continue;
+        if (isNaN(td) && !isNaN(Epp)) td = Epp / Ep;
+        if (isNaN(Epp) && !isNaN(td)) Epp = Ep * td;
+        if (isNaN(td)) td = 0;
+        if (isNaN(Epp)) Epp = 0;
+        pts.push({ T, Ep, Epp, td });
+      }
+      pts.sort((a, b) => a.T - b.T);
+      return pts;
+    }
+
+    // =========================================================================
+    // 4. SCIENTIFIC DMA ANALYSIS ENGINE (Tg, E'g, E'r, FWHM, C-Factor, A-Factor)
+    // =========================================================================
+    function smoothArray(pts, win) {
+      if (win <= 0 || pts.length < 5) return pts;
+      const out = [];
+      for (let i = 0; i < pts.length; i++) {
+        let sEp = 0, sEpp = 0, sTd = 0, n = 0;
+        for (let k = Math.max(0, i - win); k <= Math.min(pts.length - 1, i + win); k++) {
+          sEp += pts[k].Ep; sEpp += pts[k].Epp; sTd += pts[k].td; n++;
+        }
+        out.push({ T: pts[i].T, Ep: sEp / n, Epp: sEpp / n, td: sTd / n });
+      }
+      return out;
+    }
+
+    function analyzeSample(pts) {
+      if (!pts.length) return null;
+      const n = pts.length;
+      const minT = pts[0].T, maxT = pts[n - 1].T;
+
+      // Glassy & Rubbery plateau estimates (lowest 10% and highest 10% temperature windows)
+      const gIdx = Math.min(n - 1, Math.max(0, Math.floor(n * 0.08)));
+      const rIdx = Math.max(0, Math.min(n - 1, Math.floor(n * 0.90)));
+      const Eg = pts[gIdx].Ep;
+      const Er = pts[rIdx].Ep;
+
+      // Peak tan delta -> Tg(tan delta)
+      let tdMaxIdx = 0;
+      for (let i = 1; i < n; i++) if (pts[i].td > pts[tdMaxIdx].td) tdMaxIdx = i;
+      const TgTd = pts[tdMaxIdx].T;
+      const tdMax = pts[tdMaxIdx].td;
+
+      // Peak E'' -> Tg(E'')
+      let eppMaxIdx = 0;
+      for (let i = 1; i < n; i++) if (pts[i].Epp > pts[eppMaxIdx].Epp) eppMaxIdx = i;
+      const TgEpp = pts[eppMaxIdx].T;
+
+      // Steepest negative slope in log10(E') -> Tg(E' onset proxy)
+      let maxDropSlope = 0, onsetIdx = Math.max(1, tdMaxIdx - 4);
+      for (let i = 1; i < n - 1; i++) {
+        const dT = pts[i + 1].T - pts[i - 1].T;
+        if (dT <= 0) continue;
+        const slope = -(Math.log10(pts[i + 1].Ep) - Math.log10(pts[i - 1].Ep)) / dT;
+        if (slope > maxDropSlope) { maxDropSlope = slope; onsetIdx = i; }
+      }
+      // Onset is slightly before inflection point
+      const TgOnset = pts[Math.max(0, onsetIdx - Math.max(1, Math.floor(n * 0.04)))].T;
+
+      // FWHM of tan delta peak
+      const baseTd = Math.min(pts[0].td, pts[n - 1].td);
+      const halfH = baseTd + (tdMax - baseTd) * 0.5;
+      let leftT = pts[0].T, rightT = pts[n - 1].T;
+      for (let i = tdMaxIdx; i >= 0; i--) { if (pts[i].td <= halfH) { leftT = pts[i].T; break; } }
+      for (let i = tdMaxIdx; i < n; i++) { if (pts[i].td <= halfH) { rightT = pts[i].T; break; } }
+      const fwhm = Math.max(0, rightT - leftT);
+
+      // Noise / Sanity check
+      let jitterSum = 0;
+      for (let i = 1; i < n - 1; i++) {
+        const avg = (pts[i - 1].td + pts[i + 1].td) / 2;
+        jitterSum += Math.abs(pts[i].td - avg);
+      }
+      const isNoisy = (jitterSum / Math.max(1, n - 2)) > tdMax * 0.045;
+
+      return { minT, maxT, Eg, Er, TgOnset, TgEpp, TgTd, tdMax, fwhm, isNoisy, cFactor: null, aFactor: null };
+    }
+
+    function recomputeAndRender() {
+      // Compute smoothed points & individual stats
+      samples.forEach(s => {
+        s.points = smoothArray(s.rawPoints, smoothWindow);
+        s.stats = analyzeSample(s.points);
+      });
+
+      // Compute C-Factor & Adhesion Parameter A relative to REF sample
+      const ref = samples.find(s => s.id === refId) || samples[0];
+      if (ref && ref.stats) {
+        refId = ref.id;
+        const refRatio = ref.stats.Eg / Math.max(1e-6, ref.stats.Er);
+        samples.forEach(s => {
+          if (!s.stats) return;
+          if (s.id === ref.id) {
+            s.stats.cFactor = 1.0;
+            s.stats.aFactor = 0.0;
+          } else {
+            const compRatio = s.stats.Eg / Math.max(1e-6, s.stats.Er);
+            s.stats.cFactor = compRatio / refRatio;
+            s.stats.aFactor = (1 / (1 - vf)) * (s.stats.tdMax / Math.max(1e-6, ref.stats.tdMax)) - 1;
+          }
+        });
+      }
+
+      renderSampleList();
+      renderMetricsTable();
+      renderStudentInsights();
+      drawPlot(null);
+    }
+
+    // =========================================================================
+    // 5. HIGH-DPI INTERACTIVE DUAL-AXIS PLOTTER (ZERO EXTERNAL LIBRARIES!)
+    // =========================================================================
+    const canvas = document.getElementById('dmaCanvas');
+    const ctx = canvas.getContext('2d');
+    let lastPlotMeta = null;
+
+    function drawPlot(hoverX) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      const W = rect.width || 800, H = rect.height || 430;
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Theme colors (Dark UI vs Publication White PNG)
+      const bg = paperWhite ? '#ffffff' : '#060b16';
+      const gridC = paperWhite ? '#e2e8f0' : '#16223d';
+      const axisC = paperWhite ? '#1e293b' : '#475569';
+      const textC = paperWhite ? '#0f172a' : '#cbd5e1';
+
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      if (!samples.length) {
+        ctx.fillStyle = textC;
+        ctx.font = '600 14px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(I18N[lang].noData, W / 2, H / 2);
+        return;
+      }
+
+      const showEp = document.getElementById('chkEp').checked;
+      const showTd = document.getElementById('chkTd').checked;
+      const showEpp = document.getElementById('chkEpp').checked;
+      const useLog = document.getElementById('chkLog').checked;
+      const showMarkers = document.getElementById('chkMarkers').checked;
+
+      const pad = { l: 74, r: 68, t: 34, b: 48 };
+      const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+
+      // Global ranges
+      let minT = Infinity, maxT = -Infinity, minE = Infinity, maxE = -Infinity, maxTd = 0.05;
+      samples.forEach(s => s.points.forEach(p => {
+        if (p.T < minT) minT = p.T;
+        if (p.T > maxT) maxT = p.T;
+        if (showEp) { minE = Math.min(minE, p.Ep); maxE = Math.max(maxE, p.Ep); }
+        if (showEpp && p.Epp > 0) { minE = Math.min(minE, p.Epp); maxE = Math.max(maxE, p.Epp); }
+        if (p.td > maxTd) maxTd = p.td;
+      }));
+      if (!isFinite(minE)) { minE = 10; maxE = 5000; }
+      const logMinE = Math.floor(Math.log10(Math.max(1, minE)));
+      const logMaxE = Math.ceil(Math.log10(Math.max(10, maxE * 1.15)));
+      const tdTop = Math.ceil(maxTd * 12) / 10;
+
+      const xOf = T => pad.l + ((T - minT) / Math.max(1e-6, maxT - minT)) * pw;
+      const yOfE = E => {
+        if (useLog) {
+          const v = Math.log10(Math.max(1, E));
+          return pad.t + (1 - (v - logMinE) / Math.max(1, logMaxE - logMinE)) * ph;
+        }
+        return pad.t + (1 - E / (maxE * 1.1)) * ph;
+      };
+      const yOfTd = td => pad.t + (1 - td / tdTop) * ph;
+
+      lastPlotMeta = { pad, pw, ph, minT, maxT, xOf };
+
+      // Grid lines
+      ctx.strokeStyle = gridC; ctx.lineWidth = 1;
+      for (let i = 0; i <= 6; i++) {
+        const gx = pad.l + (i / 6) * pw;
+        ctx.beginPath(); ctx.moveTo(gx, pad.t); ctx.lineTo(gx, pad.t + ph); ctx.stroke();
+        const tVal = minT + (i / 6) * (maxT - minT);
+        ctx.fillStyle = textC; ctx.font = '11px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText(tVal.toFixed(0), gx, pad.t + ph + 18);
+      }
+      for (let i = 0; i <= 5; i++) {
+        const gy = pad.t + (i / 5) * ph;
+        ctx.beginPath(); ctx.moveTo(pad.l, gy); ctx.lineTo(pad.l + pw, gy); ctx.stroke();
+        // Left Y-axis ticks (E')
+        ctx.fillStyle = textC; ctx.textAlign = 'right';
+        if (useLog) {
+          const exp = logMaxE - (i / 5) * (logMaxE - logMinE);
+          ctx.fillText(Math.round(Math.pow(10, exp)).toString(), pad.l - 8, gy + 4);
+        } else {
+          ctx.fillText(Math.round((1 - i / 5) * maxE * 1.1).toString(), pad.l - 8, gy + 4);
+        }
+        // Right Y-axis ticks (tan delta)
+        if (showTd) {
+          ctx.textAlign = 'left';
+          ctx.fillText(((1 - i / 5) * tdTop).toFixed(2), pad.l + pw + 8, gy + 4);
+        }
+      }
+
+      // Axes frame
+      ctx.strokeStyle = axisC; ctx.lineWidth = 1.5;
+      ctx.strokeRect(pad.l, pad.t, pw, ph);
+
+      // Axis labels
+      ctx.fillStyle = textC; ctx.font = '700 12px -apple-system, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('Temperature (°C)', pad.l + pw / 2, H - 10);
+
+      ctx.save(); ctx.translate(18, pad.t + ph / 2); ctx.rotate(-Math.PI / 2);
+      ctx.fillText(useLog ? "Storage / Loss Modulus E', E'' (MPa, log)" : "Storage / Loss Modulus E', E'' (MPa)", 0, 0);
+      ctx.restore();
+
+      if (showTd) {
+        ctx.save(); ctx.translate(W - 14, pad.t + ph / 2); ctx.rotate(Math.PI / 2);
+        ctx.fillText('Damping Factor (tan δ)', 0, 0);
+        ctx.restore();
+      }
+
+      // Plot Curves
+      samples.forEach(s => {
+        const pts = s.points;
+        if (showEp) {
+          ctx.strokeStyle = s.color; ctx.lineWidth = 2.6; ctx.setLineDash([]);
+          ctx.beginPath();
+          pts.forEach((p, i) => {
+            const x = xOf(p.T), y = yOfE(p.Ep);
+            i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        }
+        if (showEpp) {
+          ctx.strokeStyle = s.color; ctx.lineWidth = 1.7; ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          pts.forEach((p, i) => {
+            const x = xOf(p.T), y = yOfE(Math.max(1, p.Epp));
+            i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        }
+        if (showTd) {
+          ctx.strokeStyle = s.color; ctx.lineWidth = 2.0; ctx.setLineDash([7, 4]);
+          ctx.beginPath();
+          pts.forEach((p, i) => {
+            const x = xOf(p.T), y = yOfTd(p.td);
+            i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+
+        // Auto Tg(tan delta) Marker
+        if (showMarkers && s.stats && showTd) {
+          const tx = xOf(s.stats.TgTd), ty = yOfTd(s.stats.tdMax);
+          ctx.strokeStyle = s.color; ctx.lineWidth = 1.1; ctx.setLineDash([2, 3]);
+          ctx.beginPath(); ctx.moveTo(tx, pad.t); ctx.lineTo(tx, pad.t + ph); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = s.color;
+          ctx.beginPath(); ctx.arc(tx, ty, 4.5, 0, Math.PI * 2); ctx.fill();
+          ctx.font = '700 10.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(`Tg ${s.stats.TgTd.toFixed(1)}°C`, tx, Math.max(pad.t + 12, ty - 9));
+        }
+      });
+
+      // Top Legend inside canvas (clean for PNG export!)
+      let lx = pad.l + 8;
+      ctx.font = '700 11px -apple-system, sans-serif'; ctx.textAlign = 'left';
+      samples.forEach(s => {
+        ctx.fillStyle = s.color;
+        ctx.fillRect(lx, 10, 12, 10);
+        ctx.fillStyle = textC;
+        const label = s.name.length > 26 ? s.name.slice(0, 24) + '…' : s.name;
+        ctx.fillText(label, lx + 16, 19);
+        lx += ctx.measureText(label).width + 32;
+      });
+      ctx.font = '10px -apple-system, sans-serif'; ctx.textAlign = 'right';
+      ctx.fillStyle = paperWhite ? '#475569' : '#94a3b8';
+      ctx.fillText('— E\'   - - tan δ   ··· E\'\'', pad.l + pw, 19);
+
+      // Hover Crosshair
+      if (hoverX != null && hoverX >= pad.l && hoverX <= pad.l + pw) {
+        ctx.strokeStyle = paperWhite ? '#94a3b8' : '#64748b';
+        ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(hoverX, pad.t); ctx.lineTo(hoverX, pad.t + ph); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    canvas.addEventListener('mousemove', e => {
+      if (!lastPlotMeta || !samples.length) return;
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      drawPlot(mx);
+      const { pad, pw, minT, maxT } = lastPlotMeta;
+      if (mx < pad.l || mx > pad.l + pw) return;
+      const T = minT + ((mx - pad.l) / pw) * (maxT - minT);
+      const parts = [`<strong>T = ${T.toFixed(1)} °C</strong>`];
+      samples.forEach(s => {
+        let best = s.points[0], bestD = Infinity;
+        for (const p of s.points) { const d = Math.abs(p.T - T); if (d < bestD) { bestD = d; best = p; } }
+        parts.push(`<span style="color:${s.color};">${s.name}: E'=${best.Ep.toFixed(0)} MPa, tan δ=${best.td.toFixed(3)}</span>`);
+      });
+      document.getElementById('hoverReadout').innerHTML = parts.join(' &nbsp;|&nbsp; ');
+    });
+    canvas.addEventListener('mouseleave', () => drawPlot(null));
+
+    // =========================================================================
+    // 6. UI RENDERERS: SAMPLE LIST, METRICS TABLE & STUDENT INTERPRETATION ENGINE
+    // =========================================================================
+    function renderSampleList() {
+      const list = document.getElementById('sampleList');
+      document.getElementById('sampleCount').textContent = samples.length;
+      list.innerHTML = samples.map(s => `
+        <div class="sample-item">
+          <div class="sample-meta">
+            <span class="swatch" style="background:${s.color}"></span>
+            <span class="sample-name" title="${s.name}">${s.name}</span>
+          </div>
+          <div class="sample-actions">
+            ${s.id === refId ? '<span class="ref-tag">REF</span>' : `<button class="mini-btn" onclick="setRef('${s.id}')">Set REF</button>`}
+            <button class="mini-btn" onclick="removeSample('${s.id}')">✕</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.setRef = id => { refId = id; recomputeAndRender(); };
+    window.removeSample = id => {
+      samples = samples.filter(s => s.id !== id);
+      if (refId === id) refId = samples[0]?.id || null;
+      recomputeAndRender();
+    };
+
+    function renderMetricsTable() {
+      const tbody = document.getElementById('metricsBody');
+      tbody.innerHTML = samples.map(s => {
+        const st = s.stats;
+        return `
+          <tr>
+            <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${s.color};margin-right:6px;"></span>${s.name}</td>
+            <td>${st.Eg.toFixed(0)}</td>
+            <td>${st.Er.toFixed(0)}</td>
+            <td>${st.TgOnset.toFixed(1)} °C</td>
+            <td>${st.TgEpp.toFixed(1)} °C</td>
+            <td style="color:#7dd3fc;font-weight:800;">${st.TgTd.toFixed(1)} °C</td>
+            <td>${st.tdMax.toFixed(3)}</td>
+            <td>${st.fwhm.toFixed(1)}</td>
+            <td style="color:${st.cFactor < 0.7 ? '#34d399' : '#e2e8f0'}">${st.cFactor != null ? st.cFactor.toFixed(2) : '—'}</td>
+            <td style="color:${st.aFactor < 0 ? '#34d399' : '#e2e8f0'}">${st.aFactor != null ? st.aFactor.toFixed(2) : '—'}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderStudentInsights() {
+      const grid = document.getElementById('insightsGrid');
+      const draftEl = document.getElementById('draftText');
+      if (!samples.length) {
+        grid.innerHTML = '';
+        draftEl.textContent = I18N[lang].noData;
+        return;
+      }
+
+      const tr = lang === 'tr';
+      const ref = samples.find(s => s.id === refId) || samples[0];
+      const top = samples[samples.length - 1];
+      const cards = [];
+
+      // 1. Always explain the 3 Tg definitions (huge student confusion point!)
+      const tgDiff = (ref.stats.TgTd - ref.stats.TgEpp).toFixed(1);
+      cards.push({
+        cls: '',
+        h: tr ? '1. Neden 3 Farklı Tg Değeri Var?' : '1. Why Are There 3 Different Tg Values?',
+        p: tr
+          ? `Referans numunede Tg(E' onset) = ${ref.stats.TgOnset.toFixed(1)} °C, Tg(E'') = ${ref.stats.TgEpp.toFixed(1)} °C ve Tg(tan δ) = ${ref.stats.TgTd.toFixed(1)} °C çıktı (~${tgDiff} °C fark). Bu tamamen normaldir: E' onset yapısal yumuşamanın başlangıcını, E'' zincir hareketinin başlama enerjisini, tan δ ise maksimum sönümlemeyi gösterir. Makalelerde hangisini kullandığınızı mutlaka belirtin!`
+          : `In your reference curve, Tg(E' onset) = ${ref.stats.TgOnset.toFixed(1)} °C, Tg(E'') = ${ref.stats.TgEpp.toFixed(1)} °C, and Tg(tan δ) = ${ref.stats.TgTd.toFixed(1)} °C (~${tgDiff} °C offset). This is completely normal: E' onset marks structural softening, E'' marks segmental motion onset, and tan δ marks peak energy dissipation. Always state which convention you report!`
+      });
+
+      // 2. Multi-sample comparison: Reinforcement, Tg shift, C-factor & Adhesion A
+      if (samples.length >= 2) {
+        const gainEg = (((top.stats.Eg - ref.stats.Eg) / ref.stats.Eg) * 100).toFixed(0);
+        const gainEr = (((top.stats.Er - ref.stats.Er) / ref.stats.Er) * 100).toFixed(0);
+        const dTg = (top.stats.TgTd - ref.stats.TgTd).toFixed(1);
+        const dTdPct = (((top.stats.tdMax - ref.stats.tdMax) / ref.stats.tdMax) * 100).toFixed(0);
+
+        cards.push({
+          cls: top.stats.cFactor < 0.8 ? 'good' : '',
+          h: tr ? `2. Takviye Etkinliği (C-Faktörü = ${top.stats.cFactor.toFixed(2)})` : `2. Reinforcement Effectiveness (C-Factor = ${top.stats.cFactor.toFixed(2)})`,
+          p: tr
+            ? `"${top.name}", referansa göre camsı modülde (E'g) %${gainEg}, kauçuksu modülde (E'r) %${gainEr} değişim gösterdi. C-faktörünün 1.0'dan küçük olması (${top.stats.cFactor.toFixed(2)}), dolgunun/fiberin özellikle yüksek sıcaklıktaki yük aktarımında çok etkili olduğunu gösterir.`
+            : `"${top.name}" changed glassy E'g by ${gainEg}% and rubbery E'r by ${gainEr}% vs. reference. A C-factor below 1.0 (${top.stats.cFactor.toFixed(2)}) proves strong reinforcement effectiveness, especially in the rubbery plateau above Tg.`
+        });
+
+        cards.push({
+          cls: Number(dTg) > 1.5 && Number(dTdPct) < -10 ? 'good' : '',
+          h: tr ? '3. Arayüzey Yapışması & Zincir Hareketliliği' : '3. Interfacial Adhesion & Chain Mobility',
+          p: tr
+            ? `Tg(tan δ) değeri ${Number(dTg) >= 0 ? '+' : ''}${dTg} °C kaydı ve tan δ pik yüksekliği %${dTdPct} değişti (Yapışma A = ${top.stats.aFactor.toFixed(2)}). Sönümleme pikinin düşmesi ve Tg'nin yükselmesi, polimer zincirlerinin fiber/arayüzeyde kısıtlandığını ve arayüzey yapışmasının güçlendiğini gösterir.`
+            : `Tg(tan δ) shifted by ${Number(dTg) >= 0 ? '+' : ''}${dTg} °C while peak tan δ changed by ${dTdPct}% (Adhesion A = ${top.stats.aFactor.toFixed(2)}). Lower damping height + higher Tg indicates restricted chain mobility and stronger fiber–matrix interfacial adhesion.`
+        });
+
+        // 4. FWHM / Broadening & Sanity check
+        const dFwhm = (top.stats.fwhm - ref.stats.fwhm).toFixed(1);
+        cards.push({
+          cls: top.stats.isNoisy ? 'warn' : '',
+          h: tr ? '4. Pik Genişliği (FWHM) & Veri Kalitesi' : '4. Relaxation Breadth (FWHM) & Data Quality',
+          p: tr
+            ? `tan δ yarı yükseklik genişliği (FWHM) ${ref.stats.fwhm.toFixed(1)} °C'den ${top.stats.fwhm.toFixed(1)} °C'ye (${Number(dFwhm) >= 0 ? '+' : ''}${dFwhm} °C) değişti. Pik genişlemesi genellikle arayüzeyde yeni bir geçiş/elastomer bölgesinin oluştuğunu gösterir.${top.stats.isNoisy ? ' ⚠️ Hafif gürültü tespit edildi; soldan Yumuşatma (1–2) deneyebilirsiniz.' : ' ✓ Veri temiz ve analize uygun.'}`
+            : `The tan δ FWHM shifted from ${ref.stats.fwhm.toFixed(1)} °C to ${top.stats.fwhm.toFixed(1)} °C (${Number(dFwhm) >= 0 ? '+' : ''}${dFwhm} °C). Peak broadening typically reflects a wider relaxation spectrum due to interphase heterogeneity or elastomeric toughening.${top.stats.isNoisy ? ' ⚠️ Mild noise detected; try Smoothing (1–2).' : ' ✓ Signal quality looks clean.'}`
+        });
+
+        // Auto-generated publication / lab report paragraph!
+        draftEl.textContent = tr
+          ? `Dinamik mekanik analiz (DMA) sonuçlarına göre referans "${ref.name}" numunesinin camsı depolama modülü (E'g) ${ref.stats.Eg.toFixed(0)} MPa ve tan δ tepe sıcaklığından belirlenen camsı geçiş sıcaklığı (Tg) ${ref.stats.TgTd.toFixed(1)} °C olarak ölçülmüştür. "${top.name}" numunesinde E'g değeri %${gainEg} artarak ${top.stats.Eg.toFixed(0)} MPa'ya, kauçuksu plato modülü (E'r) ise ${top.stats.Er.toFixed(0)} MPa'ya ulaşmıştır (C-faktörü = ${top.stats.cFactor.toFixed(2)}). Ayrıca tan δ pik yüksekliğinin ${ref.stats.tdMax.toFixed(3)}'ten ${top.stats.tdMax.toFixed(3)}'e düşmesi (A = ${top.stats.aFactor.toFixed(2)}) ve Tg'nin ${top.stats.TgTd.toFixed(1)} °C'ye kayması, polimer zincir hareketliliğinin kısıtlandığını ve fiber–matris arayüzey etkileşiminin belirgin şekilde güçlendiğini doğrulamaktadır.`
+          : `Dynamic mechanical analysis (DMA) revealed that the reference "${ref.name}" exhibits a glassy storage modulus (E'g) of ${ref.stats.Eg.toFixed(0)} MPa and a glass transition temperature Tg(tan δ) of ${ref.stats.TgTd.toFixed(1)} °C. Upon modification, "${top.name}" achieved a ${gainEg}% increase in E'g (${top.stats.Eg.toFixed(0)} MPa) and an elevated rubbery plateau modulus E'r of ${top.stats.Er.toFixed(0)} MPa, yielding a low reinforcement effectiveness factor (C = ${top.stats.cFactor.toFixed(2)}). Concurrently, the suppression of peak tan δ from ${ref.stats.tdMax.toFixed(3)} to ${top.stats.tdMax.toFixed(3)} (adhesion parameter A = ${top.stats.aFactor.toFixed(2)}) alongside a Tg shift to ${top.stats.TgTd.toFixed(1)} °C confirms restricted segmental mobility and significantly enhanced interfacial adhesion.`;
+      } else {
+        cards.push({
+          cls: 'warn',
+          h: tr ? '2. Karşılaştırma İpucu' : '2. Comparison Tip',
+          p: tr
+            ? 'İkinci bir numune (ör. katkılı/uyumlaştırıcılı kompozit) daha yüklerseniz C-faktörü, Yapışma Parametresi (A) ve Tg kayması otomatik hesaplanır.'
+            : 'Upload a second curve (e.g., modified composite) to unlock automatic C-Factor, Adhesion Parameter (A), and Tg shift comparison.'
+        });
+        draftEl.textContent = tr
+          ? `"${ref.name}" numunesinin DMA analizinde E'g = ${ref.stats.Eg.toFixed(0)} MPa, E'r = ${ref.stats.Er.toFixed(0)} MPa, Tg(tan δ) = ${ref.stats.TgTd.toFixed(1)} °C, Tg(E'') = ${ref.stats.TgEpp.toFixed(1)} °C ve tan δ_max = ${ref.stats.tdMax.toFixed(3)} (FWHM = ${ref.stats.fwhm.toFixed(1)} °C) olarak belirlenmiştir.`
+          : `DMA of "${ref.name}" yielded E'g = ${ref.stats.Eg.toFixed(0)} MPa, E'r = ${ref.stats.Er.toFixed(0)} MPa, Tg(tan δ) = ${ref.stats.TgTd.toFixed(1)} °C, Tg(E'') = ${ref.stats.TgEpp.toFixed(1)} °C, and peak tan δ = ${ref.stats.tdMax.toFixed(3)} (FWHM = ${ref.stats.fwhm.toFixed(1)} °C).`;
+      }
+
+      grid.innerHTML = cards.map(c => `<div class="insight-box ${c.cls}"><h4>${c.h}</h4><p>${c.p}</p></div>`).join('');
+    }
+
+    // =========================================================================
+    // 7. FILE UPLOAD, MANUAL MAPPER, EXPORTS & LANGUAGE SYNC
+    // =========================================================================
+    function handleFiles(fileList) {
+      Array.from(fileList).forEach(file => {
+        const reader = new FileReader();
+        reader.onload = ev => {
+          const parsed = parseDMAText(ev.target.result, file.name.replace(/\.[^.]+$/, ''));
+          if (!parsed) { alert(`Could not parse numeric DMA columns in "${file.name}".`); return; }
+          const pts = buildPointsFromParsed(parsed);
+          if (pts.length < 5) {
+            // Show manual column mapper if auto-detect failed
+            pendingRawParse = parsed;
+            openMapper(parsed);
+            return;
+          }
+          const color = COLORS[samples.length % COLORS.length];
+          samples.push({ id: 'u_' + Math.random().toString(36).slice(2, 8), name: parsed.fileName, color, rawPoints: pts });
+          if (!refId) refId = samples[0].id;
+          recomputeAndRender();
+        };
+        reader.readAsText(file);
+      });
+    }
+
+    function openMapper(parsed) {
+      const box = document.getElementById('mapperBox');
+      box.classList.add('visible');
+      const opts = parsed.headers.map((h, i) => `<option value="${i}">${h}</option>`).join('');
+      const noneOpt = `<option value="-1">(Auto-calculate / None)</option>`;
+      document.getElementById('mapT').innerHTML = opts;
+      document.getElementById('mapEp').innerHTML = opts;
+      document.getElementById('mapEpp').innerHTML = noneOpt + opts;
+      document.getElementById('mapTd').innerHTML = noneOpt + opts;
+      document.getElementById('mapT').value = parsed.mapping.iT;
+      document.getElementById('mapEp').value = parsed.mapping.iEp;
+      document.getElementById('mapEpp').value = parsed.mapping.iEpp;
+      document.getElementById('mapTd').value = parsed.mapping.iTd;
+    }
+
+    document.getElementById('applyMapBtn').addEventListener('click', () => {
+      if (!pendingRawParse) return;
+      pendingRawParse.mapping = {
+        iT: Number(document.getElementById('mapT').value),
+        iEp: Number(document.getElementById('mapEp').value),
+        iEpp: Number(document.getElementById('mapEpp').value),
+        iTd: Number(document.getElementById('mapTd').value)
+      };
+      const pts = buildPointsFromParsed(pendingRawParse);
+      if (pts.length >= 5) {
+        samples.push({ id: 'u_' + Math.random().toString(36).slice(2, 8), name: pendingRawParse.fileName, color: COLORS[samples.length % COLORS.length], rawPoints: pts });
+        if (!refId) refId = samples[0].id;
+        document.getElementById('mapperBox').classList.remove('visible');
+        pendingRawParse = null;
+        recomputeAndRender();
+      }
+    });
+
+    const dz = document.getElementById('dropzone');
+    const fi = document.getElementById('fileInput');
+    dz.addEventListener('click', () => fi.click());
+    fi.addEventListener('change', e => handleFiles(e.target.files));
+    dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+    dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('dragover'); handleFiles(e.dataTransfer.files); });
+
+    document.getElementById('loadDemoBtn').addEventListener('click', loadDemoDatasets);
+    document.getElementById('clearAllBtn').addEventListener('click', () => { samples = []; refId = null; recomputeAndRender(); });
+
+    ['chkEp', 'chkTd', 'chkEpp', 'chkLog', 'chkMarkers'].forEach(id =>
+      document.getElementById(id).addEventListener('change', () => drawPlot(null))
+    );
+    document.getElementById('smoothSlider').addEventListener('input', e => {
+      smoothWindow = Number(e.target.value);
+      document.getElementById('smoothVal').textContent = smoothWindow === 0 ? 'Off (0)' : `±${smoothWindow} pts`;
+      recomputeAndRender();
+    });
+    document.getElementById('vfSlider').addEventListener('input', e => {
+      vf = Number(e.target.value);
+      document.getElementById('vfVal').textContent = vf.toFixed(2);
+      recomputeAndRender();
+    });
+
+    document.getElementById('themeBtn').addEventListener('click', () => { paperWhite = !paperWhite; syncLang(); drawPlot(null); });
+    document.getElementById('exportPngBtn').addEventListener('click', () => {
+      drawPlot(null);
+      const a = document.createElement('a');
+      a.download = `dma-insight-plot-${Date.now()}.png`;
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+    });
+    document.getElementById('exportCsvBtn').addEventListener('click', () => {
+      if (!samples.length) return;
+      const rows = ['Sample,Eg_MPa,Er_MPa,Tg_Onset_C,Tg_Epp_C,Tg_TanDelta_C,TanDelta_Max,FWHM_C,C_Factor,Adhesion_A'];
+      samples.forEach(s => {
+        const st = s.stats;
+        rows.push(`"${s.name}",${st.Eg.toFixed(2)},${st.Er.toFixed(2)},${st.TgOnset.toFixed(2)},${st.TgEpp.toFixed(2)},${st.TgTd.toFixed(2)},${st.tdMax.toFixed(4)},${st.fwhm.toFixed(2)},${st.cFactor?.toFixed(3) ?? ''},${st.aFactor?.toFixed(3) ?? ''}`);
+      });
+      const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.download = `dma-insight-summary-${Date.now()}.csv`;
+      a.href = URL.createObjectURL(blob);
+      a.click();
+    });
+
+    document.getElementById('copyDraftBtn').addEventListener('click', e => {
+      navigator.clipboard?.writeText(document.getElementById('draftText').textContent);
+      e.target.textContent = I18N[lang].copied;
+      setTimeout(() => { e.target.textContent = I18N[lang].copyBtn; }, 1600);
+    });
+
+    document.getElementById('langBtn').addEventListener('click', () => { lang = lang === 'en' ? 'tr' : 'en'; syncLang(); renderStudentInsights(); });
+
+    function syncLang() {
+      const t = I18N[lang];
+      document.documentElement.lang = lang;
+      document.getElementById('uiTitle').textContent = t.title;
+      document.getElementById('uiSub').textContent = t.sub;
+      document.getElementById('themeBtn').textContent = paperWhite ? t.paperOn : t.paperOff;
+      document.getElementById('themeBtn').classList.toggle('active', paperWhite);
+      document.getElementById('exportPngBtn').textContent = t.expPng;
+      document.getElementById('exportCsvBtn').textContent = t.expCsv;
+      document.getElementById('langBtn').textContent = t.langBtn;
+      document.getElementById('uiUploadHdr').textContent = t.uploadHdr;
+      document.getElementById('uiDropMain').textContent = t.dropMain;
+      document.getElementById('uiDropSub').textContent = t.dropSub;
+      document.getElementById('loadDemoBtn').textContent = t.loadDemo;
+      document.getElementById('clearAllBtn').textContent = t.clearAll;
+      document.getElementById('uiSamplesHdr').textContent = t.samplesHdr;
+      document.getElementById('uiRefHint').innerHTML = t.refHint;
+      document.getElementById('uiSettingsHdr').textContent = t.settingsHdr;
+      document.getElementById('lblChkEp').textContent = t.chkEp;
+      document.getElementById('lblChkTd').textContent = t.chkTd;
+      document.getElementById('lblChkEpp').textContent = t.chkEpp;
+      document.getElementById('lblChkLog').textContent = t.chkLog;
+      document.getElementById('lblChkMark').textContent = t.chkMark;
+      document.getElementById('lblSmooth').textContent = t.smooth;
+      document.getElementById('lblVf').textContent = t.vf;
+      document.getElementById('uiPlotHdr').textContent = t.plotHdr;
+      document.getElementById('uiPlotTip').textContent = t.plotTip;
+      document.getElementById('uiTableHdr').textContent = t.tableHdr;
+      document.getElementById('thSample').textContent = t.thSample;
+      document.getElementById('uiInterpHdr').textContent = t.interpHdr;
+      document.getElementById('uiDraftTitle').textContent = t.draftTitle;
+      document.getElementById('copyDraftBtn').textContent = t.copyBtn;
+      document.getElementById('hoverReadout').textContent = t.hoverInit;
+    }
+
+    window.addEventListener('resize', () => drawPlot(null));
+
+    // Boot with the 3-sample polymer composite demo so the app is immediately alive!
+    syncLang();
+    loadDemoDatasets();
+  </script>
+</body>
+</html>
