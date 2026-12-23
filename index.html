@@ -425,13 +425,14 @@
 
     function parseDMAText(text, fileName) {
       const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
-      // Detect delimiter from the dense numeric region
+      // Detect delimiter safely (European ; + decimal , safe!)
       let delim = ',';
-      const sampleLines = lines.slice(Math.floor(lines.length * 0.3), Math.floor(lines.length * 0.3) + 10);
+      const sampleLines = lines.slice(Math.floor(lines.length * 0.3), Math.floor(lines.length * 0.3) + 12);
       const countChar = ch => sampleLines.reduce((acc, l) => acc + (l.split(ch).length - 1), 0);
-      if (countChar('\t') > countChar(',') && countChar('\t') >= countChar(';')) delim = '\t';
-      else if (countChar(';') > countChar(',')) delim = ';';
-      else if (countChar(',') === 0) delim = /\s+/;
+      if (countChar('\t') >= sampleLines.length * 0.5) delim = '\t';
+      else if (countChar(';') >= sampleLines.length * 0.5) delim = ';';
+      else if (countChar(',') >= sampleLines.length * 0.5) delim = ',';
+      else delim = /\s+/;
 
       const splitLine = l => (delim instanceof RegExp ? l.split(delim) : l.split(delim)).map(x => x.trim());
 
