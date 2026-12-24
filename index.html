@@ -241,7 +241,7 @@
           <div class="check-grid">
             <label class="check-pill"><input type="checkbox" id="chkEp" checked /> <span id="lblChkEp">E' (Storage)</span></label>
             <label class="check-pill"><input type="checkbox" id="chkTd" checked /> <span id="lblChkTd">tan δ (Damping)</span></label>
-            <label class="check-pill"><input type="checkbox" id="chkEpp" /> <span id="lblChkEpp">E'' (Loss)</span></label>
+            <label class="check-pill"><input type="checkbox" id="chkEpp" checked /> <span id="lblChkEpp">E'' (Loss)</span></label>
             <label class="check-pill"><input type="checkbox" id="chkLog" checked /> <span id="lblChkLog">Log Scale E'</span></label>
             <label class="check-pill" style="grid-column:span 2;"><input type="checkbox" id="chkMarkers" checked /> <span id="lblChkMark">Show Auto Tg(tan δ) Markers</span></label>
           </div>
@@ -424,54 +424,71 @@
     }
 
     function parseDMAText(text, fileName) {
-      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
-      // Detect delimiter safely (European ; + decimal , safe!)
+      const rawLines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+      if (rawLines.length < 5) return null;
+      // Detect delimiter safely from dense lower-middle numeric region (DO NOT strip leading tabs!)
       let delim = ',';
-      const sampleLines = lines.slice(Math.floor(lines.length * 0.3), Math.floor(lines.length * 0.3) + 12);
+      const sampleLines = rawLines.slice(Math.floor(rawLines.length * 0.4), Math.floor(rawLines.length * 0.4) + 12);
       const countChar = ch => sampleLines.reduce((acc, l) => acc + (l.split(ch).length - 1), 0);
       if (countChar('\t') >= sampleLines.length * 0.5) delim = '\t';
       else if (countChar(';') >= sampleLines.length * 0.5) delim = ';';
       else if (countChar(',') >= sampleLines.length * 0.5) delim = ',';
       else delim = /\s+/;
 
-      const splitLine = l => (delim instanceof RegExp ? l.split(delim) : l.split(delim)).map(x => x.trim());
+      const splitLine = l => (delim instanceof RegExp ? l.trim().split(delim) : l.split(delim)).map(x => x.trim());
 
-      // Find first row with >= 2 valid numeric tokens (data start)
+      // Find first row with >= 3 valid numeric tokens (consecutive data rows)
       let dataStart = -1;
-      for (let i = 0; i < lines.length; i++) {
-        const cols = splitLine(lines[i]);
-        const nums = cols.filter(c => !isNaN(parseNumberToken(c)));
-        if (cols.length >= 2 && nums.length >= 2) {
-          // Verify next row is also numeric so we skip metadata lines with 2 numbers
-          if (i + 1 < lines.length) {
-            const nextNums = splitLine(lines[i + 1]).filter(c => !isNaN(parseNumberToken(c)));
-            if (nextNums.length >= 2) { dataStart = i; break; }
-          }
+      for (let i = 0; i < rawLines.length - 1; i++) {
+        const c1 = splitLine(rawLines[i]).filter(c => !isNaN(parseNumberToken(c)));
+        const c2 = splitLine(rawLines[i + 1]).filter(c => !isNaN(parseNumberToken(c)));
+        if (c1.length >= 3 && c2.length >= 3) { dataStart = i; break; }
+      }
+      if (dataStart === -1) {
+        // Fallback for 2-column files
+        for (let i = 0; i < rawLines.length - 1; i++) {
+          const c1 = splitLine(rawLines[i]).filter(c => !isNaN(parseNumberToken(c)));
+          const c2 = splitLine(rawLines[i + 1]).filter(c => !isNaN(parseNumberToken(c)));
+          if (c1.length >= 2 && c2.length >= 2) { dataStart = i; break; }
         }
       }
       if (dataStart === -1) return null;
 
-      // Check header row just above dataStart
-      const headerRow = dataStart > 0 ? splitLine(lines[dataStart - 1]) : [];
-      const colCount = splitLine(lines[dataStart]).length;
-      const headers = Array.from({ length: colCount }, (_, i) => headerRow[i] || `Col ${i + 1}`);
+      // Search up to 5 rows above dataStart for the true column-name header row (handles Anton Paar multi-line headers!)
+      let headerRow = [];
+      for (let h = dataStart - 1; h >= Math.max(0, dataStart - 5); h--) {
+        const cand = splitLine(rawLines[h]);
+        const joined = cand.join(' ').toLowerCase();
+        if (joined.includes('temp') || joined.includes('storage') || joined.includes("e'") || joined.includes('modulus')) {
+          headerRow = cand;
+          break;
+        }
+      }
+      const colCount = splitLine(rawLines[dataStart]).length;
+      const headers = Array.from({ length: Math.max(colCount, headerRow.length) }, (_, i) => headerRow[i] || `Col ${i + 1}`);
 
-      // Smart column auto-detection
+      // Smart column auto-detection (handles TA, Netzsch, Mettler, and Anton Paar RheoCompass!)
       let iT = -1, iEp = -1, iEpp = -1, iTd = -1;
       headers.forEach((h, idx) => {
         const low = h.toLowerCase();
         if (iT === -1 && (low.includes('temp') || low.includes('°c') || low === 't')) iT = idx;
-        else if (iEp === -1 && (low.includes("e'") || low.includes('storage') || low.includes('g\''))) iEp = idx;
-        else if (iEpp === -1 && (low.includes("e''") || low.includes('loss') || low.includes('g\'\''))) iEpp = idx;
-        else if (iTd === -1 && (low.includes('tan') || low.includes('delta') || low.includes('damp'))) iTd = idx;
+        else if (iEp === -1 && (low.includes("e'") || low.includes('storage') || low.includes("g'"))) iEp = idx;
+        else if (iEpp === -1 && (low.includes("e''") || low.includes('loss modulus') || low.includes("g''"))) iEpp = idx;
+        else if (iTd === -1 && (low.includes('tan') || low.includes('delta') || low.includes('loss factor') || low.includes('damp'))) iTd = idx;
       });
+      if (iEpp === -1) {
+        headers.forEach((h, idx) => {
+          const low = h.toLowerCase();
+          if (iEpp === -1 && low.includes('loss') && !low.includes('factor') && idx !== iTd) iEpp = idx;
+        });
+      }
       // Fallback positional mapping if headers missing
       if (iT === -1) iT = 0;
       if (iEp === -1 && colCount >= 2) iEp = 1;
       if (iEpp === -1 && colCount >= 3 && iTd !== 2) iEpp = 2;
       if (iTd === -1 && colCount >= 4) iTd = 3;
 
-      const rawRows = lines.slice(dataStart).map(splitLine);
+      const rawRows = rawLines.slice(dataStart).map(splitLine);
       return { fileName, headers, rawRows, mapping: { iT, iEp, iEpp, iTd } };
     }
 
@@ -786,7 +803,7 @@
       samples.forEach(s => {
         let best = s.points[0], bestD = Infinity;
         for (const p of s.points) { const d = Math.abs(p.T - T); if (d < bestD) { bestD = d; best = p; } }
-        parts.push(`<span style="color:${s.color};">${s.name}: E'=${best.Ep.toFixed(0)} MPa, tan δ=${best.td.toFixed(3)}</span>`);
+        parts.push(`<span style="color:${s.color};">${s.name}: E'=${best.Ep.toFixed(0)}, E''=${best.Epp.toFixed(1)} MPa, tan δ=${best.td.toFixed(3)}</span>`);
       });
       document.getElementById('hoverReadout').innerHTML = parts.join(' &nbsp;|&nbsp; ');
     });
