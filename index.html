@@ -313,11 +313,13 @@
             </div>
             <div class="draft-text" id="draftText"></div>
           </div>
+          <div id="aiAssistantHost"></div>
         </div>
       </div>
     </div>
   </div>
 
+  <script src="./js/ai-assistant.js"></script>
   <script>
     // =========================================================================
     // 1. BILINGUAL DICTIONARY (DEFAULT: ENGLISH, INSTANT TR/EN)
@@ -568,6 +570,18 @@
       for (let i = tdMaxIdx; i < n; i++) { if (pts[i].td <= halfH) { rightT = pts[i].T; break; } }
       const fwhm = Math.max(0, rightT - leftT);
 
+      // Secondary relaxation peak detection (e.g., PP beta ~0-15 C, POE elastomer <0 C, alpha >85 C)
+      const secondaryPeaks = [];
+      for (let i = 3; i < n - 3; i++) {
+        if (Math.abs(pts[i].T - TgTd) < 22) continue;
+        if (pts[i].td > tdMax * 0.28 && pts[i].td >= pts[i - 1].td && pts[i].td >= pts[i + 1].td && pts[i].td >= pts[i - 2].td && pts[i].td >= pts[i + 2].td) {
+          if (!secondaryPeaks.length || Math.abs(pts[i].T - secondaryPeaks[secondaryPeaks.length - 1].T) > 20) {
+            secondaryPeaks.push({ T: pts[i].T, td: pts[i].td });
+          }
+        }
+      }
+      // Anomaly checks: modulus rise at high T (post-curing / cold cryst / clamp slip)
+      const highTRise = pts[n - 1].Ep > pts[Math.max(0, n - 12)].Ep * 1.18;
       // Noise / Sanity check
       let jitterSum = 0;
       for (let i = 1; i < n - 1; i++) {
@@ -576,7 +590,7 @@
       }
       const isNoisy = (jitterSum / Math.max(1, n - 2)) > tdMax * 0.045;
 
-      return { minT, maxT, Eg, Er, TgOnset, TgEpp, TgTd, tdMax, fwhm, isNoisy, cFactor: null, aFactor: null };
+      return { minT, maxT, Eg, Er, TgOnset, TgEpp, TgTd, tdMax, fwhm, secondaryPeaks, highTRise, isNoisy, cFactor: null, aFactor: null };
     }
 
     function recomputeAndRender() {
@@ -931,6 +945,34 @@
           : `DMA of "${ref.name}" yielded E'g = ${ref.stats.Eg.toFixed(0)} MPa, E'r = ${ref.stats.Er.toFixed(0)} MPa, Tg(tan δ) = ${ref.stats.TgTd.toFixed(1)} °C, Tg(E'') = ${ref.stats.TgEpp.toFixed(1)} °C, and peak tan δ = ${ref.stats.tdMax.toFixed(3)} (FWHM = ${ref.stats.fwhm.toFixed(1)} °C).`;
       }
 
+      // Tier 1 Expert Diagnostic: Secondary relaxations + Artifacts + Cross-Characterization
+      if (top.stats.secondaryPeaks && top.stats.secondaryPeaks.length) {
+        const spTxt = top.stats.secondaryPeaks.map(p => `${p.T.toFixed(1)} °C`).join(', ');
+        cards.push({
+          cls: '',
+          h: tr ? `5. İkincil Gevşeme / Çoklu Faz Pikleri (${spTxt})` : `5. Secondary Relaxation / Multi-Phase Peaks (${spTxt})`,
+          p: tr
+            ? `Ana Tg(${top.stats.TgTd.toFixed(1)} °C) dışında ${spTxt} civarında ek tan δ piki saptandı. Çok fazlı polimer harmanlarında (ör. PP/PA6 veya POE elastomer katkılı sistemlerde) iki ayrı pik faz ayrımını, bu piklerin birbirine yaklaşması ise başarılı uyumlaştırmayı gösterir.`
+            : `Additional tan δ relaxation detected near ${spTxt} alongside primary Tg (${top.stats.TgTd.toFixed(1)} °C). In polymer blends (e.g., PP/PA6 or POE-toughened systems), separate peaks indicate immiscible phases; convergence of peaks signals improved compatibilization.`
+        });
+      }
+      if (top.stats.highTRise) {
+        cards.push({
+          cls: 'warn',
+          h: tr ? '⚠️ Anomali Uyarısı: Yüksek Sıcaklıkta E\' Artışı' : '⚠️ Anomaly Check: High-Temperature E\' Rise',
+          p: tr
+            ? 'Yüksek sıcaklık bölgesinde depolama modülünde (E\') beklenmedik artış saptandı. Bu durum soğuk kristallenme, termoset son-kürlenmesi (post-curing) veya numune çene sıkma/kayma hatasından kaynaklanabilir.'
+            : 'Unexpected storage modulus (E\') increase detected at elevated temperature. Check for cold crystallization, post-curing, or clamp slippage/torque limit artifacts.'
+        });
+      }
+      cards.push({
+        cls: '',
+        h: tr ? '🔬 Çapraz Karakterizasyon Önerisi (DSC & FTIR & SEM)' : '🔬 Cross-Characterization Next Step (DSC, FTIR & SEM)',
+        p: tr
+          ? 'DMA\'da gözlenen E\' artışı ve tan δ düşüşünü makalede kesinleştirmek için: (1) DSC-Insight ile kristallik (Xc) değişimini, (2) FTIR-Insight ile 1710 cm⁻¹ (imid) / 1050 cm⁻¹ (Si–O–Si) bağlarını, (3) SEM kırık yüzeyinde fiber pull-out vs. matris kaplı fiber kopmasını kontrol edin.'
+          : 'To validate DMA stiffness & interfacial adhesion in your report/paper: cross-check crystallinity (Xc) in DSC-Insight, covalent bonding (1710 cm⁻¹ imide / 1050 cm⁻¹ Si–O–Si) in FTIR-Insight, and fiber pull-out vs. matrix-coated breakage via SEM.'
+      });
+
       grid.innerHTML = cards.map(c => `<div class="insight-box ${c.cls}"><h4>${c.h}</h4><p>${c.p}</p></div>`).join('');
     }
 
@@ -1045,7 +1087,15 @@
       setTimeout(() => { e.target.textContent = I18N[lang].copyBtn; }, 1600);
     });
 
-    document.getElementById('langBtn').addEventListener('click', () => { lang = lang === 'en' ? 'tr' : 'en'; syncLang(); renderStudentInsights(); });
+    document.getElementById('langBtn').addEventListener('click', () => { lang = lang === 'en' ? 'tr' : 'en'; syncLang(); renderStudentInsights(); aiWidget.sync(); });
+
+    const aiWidget = window.mountScientificAI('aiAssistantHost', () => lang, (customQ) => {
+      const rows = samples.map(s => {
+        const st = s.stats;
+        return `- ${s.name}: E'g=${st.Eg.toFixed(0)} MPa, E'r=${st.Er.toFixed(0)} MPa, Tg(E' onset)=${st.TgOnset.toFixed(1)}°C, Tg(E'')=${st.TgEpp.toFixed(1)}°C, Tg(tan δ)=${st.TgTd.toFixed(1)}°C, tan δ_max=${st.tdMax.toFixed(3)}, FWHM=${st.fwhm.toFixed(1)}°C, C-factor=${st.cFactor?.toFixed(2) ?? 'N/A'}, Adhesion A=${st.aFactor?.toFixed(2) ?? 'N/A'}`;
+      }).join('\n');
+      return `Analyze the following experimental Dynamic Mechanical Analysis (DMA) dataset (Vf=${vf.toFixed(2)}) in ${lang === 'tr' ? 'Turkish' : 'English'}:\n\n${rows}\n\nTasks:\n1. Interpret storage/loss modulus trends (glassy vs. rubbery plateau) and reinforcement efficiency (C-factor).\n2. Explain Tg shifts, tan delta damping suppression (Adhesion A), and FWHM broadening in terms of chain mobility & interfacial adhesion.\n3. Flag any potential experimental artifacts or secondary relaxations.\n4. Draft a concise Results & Discussion paragraph suitable for a polymer science paper.${customQ ? '\n\nSpecific user question: ' + customQ : ''}`;
+    });
 
     function syncLang() {
       const t = I18N[lang];
